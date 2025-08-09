@@ -1,0 +1,174 @@
+
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>Schach Spiel</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.13.4/chess.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.css" />
+<style>
+body { font-family: Arial, sans-serif; text-align: center; background: #f0f0f0; }
+#board { width: 400px; margin: 20px auto; }
+button { margin: 5px; padding: 10px; font-size: 16px; }
+#controls { margin-top: 20px; }
+</style>
+</head>
+<body>
+<h1>Schach Spiel</h1>
+<div id="menu">
+  <h2>Modus auswählen:</h2>
+  <button onclick="startHotseat()">Hotseat (2 Spieler)</button>
+  <h3>Gegen Bot spielen:</h3>
+  <button onclick="startBot(1)">Einfach</button>
+  <button onclick="startBot(2)">Mittel</button>
+  <button onclick="startBot(3)">Schwer</button>
+</div>
+<div id="game" style="display:none;">
+  <div id="board"></div>
+  <div id="status"></div>
+  <div id="controls">
+    <button onclick="resetGame()">Neues Spiel</button>
+  </div>
+</div>
+
+<script>
+var board = null
+var game = new Chess()
+var mode = "hotseat"
+var botLevel = 1
+
+function startHotseat() {
+  mode = "hotseat"
+  document.getElementById("menu").style.display = "none"
+  document.getElementById("game").style.display = "block"
+  initBoard()
+}
+
+function startBot(level) {
+  mode = "bot"
+  botLevel = level
+  document.getElementById("menu").style.display = "none"
+  document.getElementById("game").style.display = "block"
+  initBoard()
+}
+
+function initBoard() {
+  board = Chessboard('board', {
+    draggable: true,
+    position: 'start',
+    onDrop: onDrop
+  })
+  updateStatus()
+}
+
+function onDrop(source, target) {
+  var move = game.move({
+    from: source,
+    to: target,
+    promotion: 'q'
+  })
+
+  if (move === null) return 'snapback'
+
+  updateStatus()
+
+  if (mode === "bot" && !game.game_over() && game.turn() === 'b') {
+    window.setTimeout(makeBotMove, 250)
+  }
+}
+
+function makeBotMove() {
+  var possibleMoves = game.moves()
+  if (possibleMoves.length === 0) return
+
+  var move
+  if (botLevel === 1) {
+    move = possibleMoves[Math.floor(Math.random() * possibleMoves.length)]
+  } else if (botLevel === 2) {
+    move = getBestMove(2)
+  } else {
+    move = getBestMove(3)
+  }
+
+  game.move(move)
+  board.position(game.fen())
+  updateStatus()
+}
+
+function getBestMove(depth) {
+  var newGameMoves = game.moves()
+  var bestMove = null
+  var bestValue = -9999
+  newGameMoves.forEach(function(move) {
+    game.move(move)
+    var value = -negamax(depth - 1, -10000, 10000)
+    game.undo()
+    if (value > bestValue) {
+      bestValue = value
+      bestMove = move
+    }
+  })
+  return bestMove
+}
+
+function negamax(depth, alpha, beta) {
+  if (depth === 0) {
+    return evaluateBoard(game.board())
+  }
+  var max = -9999
+  var moves = game.moves()
+  moves.forEach(function(move) {
+    game.move(move)
+    var score = -negamax(depth - 1, -beta, -alpha)
+    game.undo()
+    if (score > max) max = score
+    if (score > alpha) alpha = score
+    if (alpha >= beta) return max
+  })
+  return max
+}
+
+function evaluateBoard(board) {
+  var total = 0
+  var values = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 }
+  for (var row of board) {
+    for (var piece of row) {
+      if (piece) {
+        var val = values[piece.type] || 0
+        total += piece.color === 'w' ? val : -val
+      }
+    }
+  }
+  return total
+}
+
+function updateStatus() {
+  var status = ''
+  var moveColor = game.turn() === 'w' ? 'Weiß' : 'Schwarz'
+
+  if (game.in_checkmate()) {
+    status = 'Spielende, ' + moveColor + ' ist Schachmatt.'
+  } else if (game.in_draw()) {
+    status = 'Unentschieden.'
+  } else {
+    status = moveColor + ' am Zug'
+    if (game.in_check()) {
+      status += ', Schach!'
+    }
+  }
+
+  document.getElementById('status').innerHTML = status
+}
+
+function resetGame() {
+  game.reset()
+  board.start()
+  if (mode === "bot" && game.turn() === 'b') {
+    makeBotMove()
+  }
+  updateStatus()
+}
+</script>
+</body>
+</html>
